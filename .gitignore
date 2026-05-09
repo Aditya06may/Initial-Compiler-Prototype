@@ -1,0 +1,32 @@
+# Build output
+build/
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+*.sln
+*.vcxproj
+*.vcxproj.filters
+
+# Compiled artifacts
+*.exe
+*.obj
+*.pdb
+*.ilk
+*.dll
+*.lib
+*.exp
+*.ll
+
+# Editor and OS files
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
+
+# Local scratch files
+main (1).cpp
+Token (1).h
+cppcomp-github-upload.zip
