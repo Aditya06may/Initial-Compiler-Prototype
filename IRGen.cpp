@@ -468,18 +468,24 @@ std::string IRGenerator::genExpr(const Expr& expr) {
         return value;
     }
     if (const auto* callExpr = dynamic_cast<const CallExpr*>(&expr)) {
-        std::string result = newTemp();
         const auto* callee = dynamic_cast<const IdentifierExpr*>(callExpr->callee.get());
         std::string name = callee ? callee->name : "<expr>";
         std::string retType = callee ? lookupSymbolType(name) : "i32";
-        
-        ir_ << "  " << result << " = call " << retType << " @" << name << "(";
+
+        // Evaluate all arguments BEFORE emitting the call instruction,
+        // so that argument expression instructions appear before the call line.
+        std::vector<std::string> argValues;
+        std::vector<std::string> argTypes;
         for (size_t i = 0; i < callExpr->args.size(); ++i) {
-            if (i > 0) {
-                ir_ << ", ";
-            }
-            std::string argType = getLLVMType(inferExprType(*callExpr->args[i]));
-            ir_ << argType << " " << genExpr(*callExpr->args[i]);
+            argTypes.push_back(getLLVMType(inferExprType(*callExpr->args[i])));
+            argValues.push_back(genExpr(*callExpr->args[i]));
+        }
+
+        std::string result = newTemp();
+        ir_ << "  " << result << " = call " << retType << " @" << name << "(";
+        for (size_t i = 0; i < argValues.size(); ++i) {
+            if (i > 0) ir_ << ", ";
+            ir_ << argTypes[i] << " " << argValues[i];
         }
         ir_ << ")\n";
         return result;
