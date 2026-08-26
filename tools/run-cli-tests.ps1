@@ -58,6 +58,12 @@ $cases = @(
         ExpectedText = "Compilation successful."
     },
     @{
+        Name = "valid_print"
+        File = "tests\cli\valid_print.cpp"
+        ExpectSuccess = $true
+        ExpectedText = "Compilation successful."
+    },
+    @{
         Name = "invalid_syntax"
         File = "tests\cli\invalid_syntax.cpp"
         ExpectSuccess = $false

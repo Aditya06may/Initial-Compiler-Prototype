@@ -69,6 +69,9 @@ std::string IRGenerator::inferExprType(const Expr& expr) const {
     if (dynamic_cast<const BoolLiteralExpr*>(&expr)) {
         return "i1";
     }
+    if (dynamic_cast<const StringLiteralExpr*>(&expr)) {
+        return "ptr";
+    }
     if (const auto* idExpr = dynamic_cast<const IdentifierExpr*>(&expr)) {
         return lookupSymbolType(idExpr->name);
     }
@@ -91,6 +94,11 @@ std::string IRGenerator::inferExprType(const Expr& expr) const {
 }
 
 std::string IRGenerator::getLLVMType(const std::string& typeName) {
+    if (typeName == "ptr" || typeName == "i32" || typeName == "i1" || typeName == "i8" || typeName == "void") {
+        return typeName;
+    }
+    if (!typeName.empty() && typeName.back() == '*') return "ptr";
+    if (typeName == "const char*") return "ptr";
     if (typeName == "int") return "i32";
     if (typeName == "float") return "float";
     if (typeName == "double") return "double";
@@ -120,6 +128,23 @@ void IRGenerator::genFunctionDecl(const FunctionDecl& fn) {
     std::string previousReturnType = currentFunctionReturnType_;
     currentFunctionReturnType_ = getLLVMType(fn.returnType);
 
+    if (!scopes_.empty()) {
+        scopes_[0][fn.name] = {"@" + fn.name, currentFunctionReturnType_};
+    }
+
+    if (!fn.body) {
+        ir_ << "\ndeclare " << currentFunctionReturnType_ << " @" << fn.name << "(";
+        for (size_t i = 0; i < fn.params.size(); ++i) {
+            if (i > 0) {
+                ir_ << ", ";
+            }
+            ir_ << getLLVMType(fn.params[i].typeName);
+        }
+        ir_ << ")\n";
+        currentFunctionReturnType_ = previousReturnType;
+        return;
+    }
+
     ir_ << "\ndefine " << currentFunctionReturnType_ << " @" << fn.name << "(";
     for (size_t i = 0; i < fn.params.size(); ++i) {
         if (i > 0) {
@@ -128,11 +153,6 @@ void IRGenerator::genFunctionDecl(const FunctionDecl& fn) {
         ir_ << getLLVMType(fn.params[i].typeName) << " %" << fn.params[i].name;
     }
     ir_ << ")";
-
-    if (!fn.body) {
-        ir_ << ";\n";
-        return;
-    }
 
     ir_ << " {\nentry:\n";
     blockTerminated_ = false;
@@ -322,6 +342,51 @@ std::string IRGenerator::genExpr(const Expr& expr) {
     if (const auto* intLit = dynamic_cast<const IntLiteralExpr*>(&expr)) {
         return std::to_string(intLit->value);
     }
+    if (const auto* strLit = dynamic_cast<const StringLiteralExpr*>(&expr)) {
+        auto escapeLLVMString = [](const std::string& s) {
+            std::string result;
+            for (size_t i = 0; i < s.length(); ++i) {
+                if (s[i] == '\\' && i + 1 < s.length()) {
+                    char next = s[i+1];
+                    if (next == 'n') {
+                        result += "\\0A";
+                        i++;
+                    } else if (next == 't') {
+                        result += "\\09";
+                        i++;
+                    } else if (next == '\\') {
+                        result += "\\5C";
+                        i++;
+                    } else if (next == '"') {
+                        result += "\\22";
+                        i++;
+                    } else {
+                        result += s[i];
+                    }
+                } else {
+                    result += s[i];
+                }
+            }
+            return result;
+        };
+
+        auto getResolvedLength = [](const std::string& s) {
+            size_t len = 0;
+            for (size_t i = 0; i < s.length(); ++i) {
+                if (s[i] == '\\' && i + 1 < s.length()) {
+                    i++;
+                }
+                len++;
+            }
+            return len + 1; // +1 for null terminator
+        };
+
+        std::string label = "@.str" + std::to_string(globalsCount_++);
+        std::string escaped = escapeLLVMString(strLit->value);
+        size_t len = getResolvedLength(strLit->value);
+        globals_ << label << " = private unnamed_addr constant [" << len << " x i8] c\"" << escaped << "\\00\", align 1\n";
+        return label;
+    }
     if (const auto* boolLit = dynamic_cast<const BoolLiteralExpr*>(&expr)) {
         return boolLit->value ? "1" : "0";
     }
@@ -405,12 +470,16 @@ std::string IRGenerator::genExpr(const Expr& expr) {
     if (const auto* callExpr = dynamic_cast<const CallExpr*>(&expr)) {
         std::string result = newTemp();
         const auto* callee = dynamic_cast<const IdentifierExpr*>(callExpr->callee.get());
-        ir_ << "  " << result << " = call i32 @" << (callee ? callee->name : "<expr>") << "(";
+        std::string name = callee ? callee->name : "<expr>";
+        std::string retType = callee ? lookupSymbolType(name) : "i32";
+        
+        ir_ << "  " << result << " = call " << retType << " @" << name << "(";
         for (size_t i = 0; i < callExpr->args.size(); ++i) {
             if (i > 0) {
                 ir_ << ", ";
             }
-            ir_ << "i32 " << genExpr(*callExpr->args[i]);
+            std::string argType = getLLVMType(inferExprType(*callExpr->args[i]));
+            ir_ << argType << " " << genExpr(*callExpr->args[i]);
         }
         ir_ << ")\n";
         return result;

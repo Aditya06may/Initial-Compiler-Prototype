@@ -13,10 +13,12 @@ public:
     explicit IRGenerator(const std::string& moduleName);
 
     void generate(const TranslationUnit& tu);
-    std::string getIR() const { return ir_.str(); }
+    std::string getIR() const { return globals_.str() + ir_.str(); }
     void printIR() const;
 
 private:
+    std::ostringstream globals_;
+    int globalsCount_ = 0;
     std::ostringstream ir_;
     int tempVarCount_ = 0;
     int labelCount_ = 0;

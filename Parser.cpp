@@ -7,6 +7,7 @@ namespace cppcomp {
 namespace {
 bool isTypeStart(TokenType type) {
     switch (type) {
+        case TokenType::KW_CONST:
         case TokenType::KW_BOOL:
         case TokenType::KW_CHAR:
         case TokenType::KW_DOUBLE:
@@ -123,13 +124,20 @@ void Parser::error(const std::string& msg) {
 // ── Helpers ───────────────────────────────────────────────────────────────
 
 std::string Parser::parseTypeName(SourceLocation* loc) {
-    // simplified: just consume one identifier or keyword like int, float
+    std::string typeStr;
+    if (match(TokenType::KW_CONST)) {
+        typeStr += "const ";
+    }
     if (peek().isKeyword() || check(TokenType::IDENTIFIER)) {
         const Token& token = advance();
-        if (loc) {
+        if (loc && typeStr.empty()) {
             *loc = token.loc;
         }
-        return token.lexeme;
+        typeStr += token.lexeme;
+        while (match(TokenType::STAR)) {
+            typeStr += "*";
+        }
+        return typeStr;
     }
     error("Expected type name");
     return "";

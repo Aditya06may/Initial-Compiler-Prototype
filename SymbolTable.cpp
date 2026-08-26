@@ -19,12 +19,12 @@ bool SymbolTable::define(const std::string& name, Symbol sym) {
     return true;
 }
 
-std::optional<Symbol> SymbolTable::lookup(const std::string& name) const {
+const Symbol* SymbolTable::lookup(const std::string& name) const {
     for (auto it = scopes_.rbegin(); it != scopes_.rend(); ++it) {
         auto found = it->find(name);
-        if (found != it->end()) return found->second;
+        if (found != it->end()) return &found->second;
     }
-    return std::nullopt;
+    return nullptr;
 }
 
 } // namespace cppcomp

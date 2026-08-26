@@ -2,7 +2,7 @@
 #include <string>
 #include <unordered_map>
 #include <vector>
-#include <optional>
+
 
 namespace cppcomp {
 
@@ -24,7 +24,7 @@ public:
     bool define(const std::string& name, Symbol sym);
 
     // Searches from innermost to outermost scope
-    std::optional<Symbol> lookup(const std::string& name) const;
+    const Symbol* lookup(const std::string& name) const;
 
     int currentDepth() const { return static_cast<int>(scopes_.size()) - 1; }
 
